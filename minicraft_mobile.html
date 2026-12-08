@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#79bde8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MiniCraft">
+<title>MiniCraft Mobile</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#87c9f2;font-family:system-ui,-apple-system,sans-serif;touch-action:none}canvas{display:block}
+#game{position:fixed;inset:0}
+#top{position:fixed;top:calc(env(safe-area-inset-top) + 10px);left:10px;right:10px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;color:white;text-shadow:0 2px 4px #234}
+.pill{background:#102a38a8;border:1px solid #ffffff55;border-radius:12px;padding:7px 11px;font-size:13px;font-weight:700}
+#cross{position:fixed;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);pointer-events:none}
+#cross:before,#cross:after{content:"";position:absolute;background:#fff;box-shadow:0 1px 3px #000;width:2px;height:18px;left:8px}
+#cross:after{transform:rotate(90deg)}
+#controls{position:fixed;inset:0;pointer-events:none}
+#joy{position:absolute;left:20px;bottom:calc(env(safe-area-inset-bottom) + 24px);width:116px;height:116px;border-radius:50%;background:#102a3866;border:2px solid #ffffff88;pointer-events:auto}
+#knob{position:absolute;left:33px;top:33px;width:46px;height:46px;border-radius:50%;background:#ffffffbb;border:2px solid white;box-shadow:0 2px 8px #0005}
+.actions{position:absolute;right:16px;bottom:calc(env(safe-area-inset-bottom) + 26px);display:grid;grid-template-columns:repeat(2,64px);gap:10px;pointer-events:auto}
+button{border:1px solid #ffffff99;background:#17394dcc;color:#fff;border-radius:15px;font-weight:800;font-size:12px;min-height:54px;box-shadow:0 3px 8px #0003;touch-action:manipulation}
+button:active{background:#397c9f}
+#jump{grid-column:2}
+#hotbar{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 12px);transform:translateX(-50%);display:flex;gap:5px;pointer-events:auto}
+.slot{width:42px;height:46px;min-height:46px;padding:2px;border-radius:9px;font-size:10px;background:#172b3dcc}
+.slot.selected{outline:3px solid #ffe36b;background:#31566b}
+.swatch{display:block;width:24px;height:22px;margin:0 auto 2px;border:2px solid #ffffff55;border-radius:4px}
+#hint{position:fixed;top:calc(env(safe-area-inset-top) + 54px);left:50%;transform:translateX(-50%);padding:6px 10px;border-radius:9px;background:#102a3880;color:#fff;font-size:11px;white-space:nowrap;pointer-events:none}
+#start{position:fixed;inset:0;background:linear-gradient(#69b7e9dd,#397c9ddd);display:flex;align-items:center;justify-content:center;padding:24px;color:white;text-align:center}
+.panel{max-width:340px;background:#14364ddd;border:1px solid #ffffff66;border-radius:22px;padding:24px;box-shadow:0 12px 40px #17394d55}
+.panel h1{margin:0 0 8px;font-size:30px}.panel p{line-height:1.45;font-size:14px}.panel button{width:100%;font-size:16px;min-height:50px;background:#4b9d54}
+#toast{position:fixed;left:50%;top:24%;transform:translateX(-50%);background:#102a38cc;color:white;padding:8px 12px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none}
+@media(min-width:700px){#joy{width:130px;height:130px}#knob{left:39px;top:39px}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="top"><div class="pill">MINICRAFT MOBILE</div><div class="pill" id="coords">X 0 · Z 0</div></div>
+<div id="hint">Проведи пальцем по экрану, чтобы осмотреться</div><div id="cross"></div>
+<div id="controls">
+  <div id="joy"><div id="knob"></div></div>
+  <div class="actions">
+    <button id="mine">⛏ ДОБЫТЬ</button><button id="place">▣ ПОСТАВИТЬ</button>
+    <button id="jump">↑ ПРЫЖОК</button><button id="save">СОХРАНИТЬ</button>
+  </div>
+  <div id="hotbar"></div>
+</div>
+<div id="toast"></div>
+<div id="start"><div class="panel"><h1>MiniCraft</h1><p>Небольшая 3D-песочница для iPhone. Исследуй мир, ломай и ставь блоки.</p><p><b>Управление:</b><br>Левый круг — движение · Проводи справа — обзор<br>Кнопки — добыча, установка и прыжок</p><button id="play">ИГРАТЬ</button></div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const root=document.getElementById('game');
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x87c9f2); scene.fog=new THREE.Fog(0x87c9f2,18,48);
+const camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,100); camera.position.set(0,2.1,5);
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5)); renderer.setSize(innerWidth,innerHeight); renderer.shadowMap.enabled=false; root.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xdaf1ff,0x59613d,2));
+const sun=new THREE.DirectionalLight(0xffffff,2.1);sun.position.set(-8,15,7);scene.add(sun);
+const mats={
+ grass:new THREE.MeshLambertMaterial({color:0x58a83d}), dirt:new THREE.MeshLambertMaterial({color:0x8b5a35}),
+ stone:new THREE.MeshLambertMaterial({color:0x888d91}), wood:new THREE.MeshLambertMaterial({color:0x80502d}),
+ leaves:new THREE.MeshLambertMaterial({color:0x347d38}), sand:new THREE.MeshLambertMaterial({color:0xd9c27b}),
+ water:new THREE.MeshLambertMaterial({color:0x398fd0,transparent:true,opacity:.75})
+};
+const geo=new THREE.BoxGeometry(1,1,1), blocks=new Map(), meshes=new Map(), worldGroup=new THREE.Group();scene.add(worldGroup);
+const key=(x,y,z)=>`${x},${y},${z}`;
+function addBlock(x,y,z,type,save=true){
+ const k=key(x,y,z); if(blocks.has(k))return;
+ blocks.set(k,type); const m=new THREE.Mesh(geo,mats[type]||mats.dirt);m.position.set(x,y,z);m.userData={x,y,z};worldGroup.add(m);meshes.set(k,m);
+}
+function removeBlock(x,y,z){const k=key(x,y,z),m=meshes.get(k);if(!m)return;worldGroup.remove(m);meshes.delete(k);blocks.delete(k)}
+function terrain(x,z){return Math.floor(Math.sin(x*.31)*.55+Math.cos(z*.27)*.55+Math.sin((x+z)*.16)*.35)}
+for(let x=-15;x<=15;x++)for(let z=-15;z<=15;z++){let h=terrain(x,z);for(let y=-2;y<=h;y++)addBlock(x,y,z,y===h?'grass':y>=h-2?'dirt':'stone');
+ if((Math.abs(x*13+z*7)%41===0)&&Math.abs(x)>2&&Math.abs(z)>2){for(let y=h+1;y<=h+3;y++)addBlock(x,y,z,'wood');for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++)for(let dy=2;dy<=4;dy++)if(Math.abs(dx)+Math.abs(dz)+Math.abs(dy-3)<5)addBlock(x+dx,h+dy,z+dz,'leaves');}
+}
+const water=new THREE.Mesh(new THREE.PlaneGeometry(30,30),mats.water);water.rotation.x=-Math.PI/2;water.position.set(0,-1.2,0);scene.add(water);
+let yaw=0,pitch=0,velY=0,onGround=true,player={x:0,z:5,y:2};
+let selected='dirt';const inventory=['grass','dirt','stone','wood','leaves','sand'];
+const labels={grass:'Трава',dirt:'Земля',stone:'Камень',wood:'Дерево',leaves:'Листва',sand:'Песок'};
+const colors={grass:'#58a83d',dirt:'#8b5a35',stone:'#888d91',wood:'#80502d',leaves:'#347d38',sand:'#d9c27b'};
+const bar=document.getElementById('hotbar');
+inventory.forEach(t=>{let b=document.createElement('button');b.className='slot'+(t===selected?' selected':'');b.innerHTML=`<span class="swatch" style="background:${colors[t]}"></span>${labels[t]}`;b.onclick=()=>{selected=t;[...bar.children].forEach((e,i)=>e.classList.toggle('selected',inventory[i]===t))};bar.appendChild(b)});
+function toast(s){let e=document.getElementById('toast');e.textContent=s;e.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.opacity=0,1300)}
+function save(){try{localStorage.setItem('minicraft-world-v1',JSON.stringify([...blocks.entries()]));localStorage.setItem('minicraft-player-v1',JSON.stringify(player));toast('Мир сохранён на устройстве')}catch(e){toast('Не удалось сохранить мир')}}
+function load(){try{let data=localStorage.getItem('minicraft-world-v1');if(data){for(const [k,m] of meshes){worldGroup.remove(m)}blocks.clear();meshes.clear();for(const [k,t] of JSON.parse(data)){let [x,y,z]=k.split(',').map(Number);addBlock(x,y,z,t)}}
+let p=JSON.parse(localStorage.getItem('minicraft-player-v1')||'null');if(p)player=p;}catch(e){toast('Не удалось загрузить сохранение')}}
+load();
+const ray=new THREE.Raycaster();ray.far=6;
+function target(){ray.setFromCamera(new THREE.Vector2(0,0),camera);let hits=ray.intersectObjects(worldGroup.children,false);return hits[0]||null}
+document.getElementById('mine').onclick=()=>{let h=target();if(!h)return;let p=h.object.position; if(p.y< -1){toast('Нижний слой');return}removeBlock(p.x,p.y,p.z);toast('Блок добыт')};
+document.getElementById('place').onclick=()=>{let h=target();if(!h)return;let n=h.face.normal.clone().transformDirection(h.object.matrixWorld);let p=h.object.position;let x=Math.round(p.x+n.x),y=Math.round(p.y+n.y),z=Math.round(p.z+n.z);if(Math.abs(x-player.x)<.8&&Math.abs(z-player.z)<.8&&y<player.y+1.5&&y>player.y-1.5){toast('Здесь нельзя поставить');return}addBlock(x,y,z,selected);};
+document.getElementById('save').onclick=save;
+document.getElementById('jump').onclick=()=>{if(onGround){velY=7;onGround=false}};
+const joy=document.getElementById('joy'),knob=document.getElementById('knob');let moveX=0,moveY=0,joyId=null;
+joy.addEventListener('pointerdown',e=>{joyId=e.pointerId;joy.setPointerCapture(joyId);joyMove(e)});
+joy.addEventListener('pointermove',e=>{if(e.pointerId===joyId)joyMove(e)});
+function joyMove(e){let r=joy.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),len=Math.hypot(dx,dy),max=39;if(len>max){dx*=max/len;dy*=max/len}knob.style.transform=`translate(${dx}px,${dy}px)`;moveX=dx/max;moveY=dy/max}
+function joyEnd(e){if(e.pointerId===joyId){joyId=null;moveX=moveY=0;knob.style.transform='translate(0,0)'}}
+joy.addEventListener('pointerup',joyEnd);joy.addEventListener('pointercancel',joyEnd);
+let lookId=null,lastX=0,lastY=0;renderer.domElement.addEventListener('pointerdown',e=>{if(e.clientX<innerWidth*.38)return;lookId=e.pointerId;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(lookId)});
+renderer.domElement.addEventListener('pointermove',e=>{if(e.pointerId!==lookId)return;let dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;yaw-=dx*.004;pitch=Math.max(-1.25,Math.min(1.25,pitch-dy*.004)});
+renderer.domElement.addEventListener('pointerup',e=>{if(e.pointerId===lookId)lookId=null});
+renderer.domElement.addEventListener('pointercancel',e=>{if(e.pointerId===lookId)lookId=null});
+let started=false;document.getElementById('play').onclick=()=>{document.getElementById('start').style.display='none';started=true;toast('Удачной игры!')};
+const clock=new THREE.Clock();
+function tick(){requestAnimationFrame(tick);let dt=Math.min(clock.getDelta(),.04);
+if(started){
+ const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+ let dir=new THREE.Vector3().addScaledVector(forward,-moveY).addScaledVector(right,moveX);if(dir.length()>1)dir.normalize();
+ player.x+=dir.x*4*dt;player.z+=dir.z*4*dt;
+ velY-=18*dt;player.y+=velY*dt;
+ let ground=terrain(Math.round(player.x),Math.round(player.z))+1.9;
+ if(player.y<ground){player.y=ground;velY=0;onGround=true}
+ player.x=Math.max(-14,Math.min(14,player.x));player.z=Math.max(-14,Math.min(14,player.z));
+ camera.position.set(player.x,player.y,player.z);camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;
+ document.getElementById('coords').textContent=`X ${Math.round(player.x)} · Z ${Math.round(player.z)}`;
+}
+renderer.render(scene,camera)}
+tick();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
+</script>
+</body></html>
